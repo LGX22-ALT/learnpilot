@@ -8,7 +8,7 @@
 [![CI](https://github.com/LGX22-ALT/learnpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/LGX22-ALT/learnpilot/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-dd6752)](./LICENSE)
 
-**在线体验：** [Vercel Preview Demo](https://learnpilot-11xbprnq7-liangguoxi.vercel.app)<br>
+**在线体验：** [Vercel Preview Demo](https://learnpilot-demo-liangguoxi.vercel.app)<br>
 **公开仓库：** [github.com/LGX22-ALT/learnpilot](https://github.com/LGX22-ALT/learnpilot)
 
 English overview: LearnPilot is a Chinese-first, full-stack AI study planner. It turns a learning goal and real-world time constraints into a typed weekly roadmap, then supports streamed refinement, cloud-synced progress, immutable revision history, and Markdown/JSON export.
