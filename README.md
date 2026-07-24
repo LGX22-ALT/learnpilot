@@ -8,7 +8,7 @@
 [![CI](https://github.com/LGX22-ALT/learnpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/LGX22-ALT/learnpilot/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-dd6752)](./LICENSE)
 
-**在线体验：** 部署完成后补充 Vercel 生产地址<br>
+**在线体验：** [Vercel Preview Demo](https://learnpilot-11xbprnq7-liangguoxi.vercel.app)<br>
 **公开仓库：** [github.com/LGX22-ALT/learnpilot](https://github.com/LGX22-ALT/learnpilot)
 
 English overview: LearnPilot is a Chinese-first, full-stack AI study planner. It turns a learning goal and real-world time constraints into a typed weekly roadmap, then supports streamed refinement, cloud-synced progress, immutable revision history, and Markdown/JSON export.
@@ -201,6 +201,12 @@ npm test
 npm run build
 npx playwright install chromium
 npm run test:e2e
+```
+
+对已部署环境复用同一套 Playwright 流程：
+
+```bash
+PLAYWRIGHT_BASE_URL=https://your-deployment.vercel.app npx playwright test --project=desktop
 ```
 
 测试覆盖日期计算、Schema、签名 Cookie、能力错误识别、稳定任务 ID、Markdown 导出、访问码组件，以及桌面/移动端的生成、查看、打卡和微调流程。GitHub Actions 使用演示模式，不需要仓库 Secrets。
