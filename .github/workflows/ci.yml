@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --include=optional
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -39,7 +39,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --include=optional
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --project=desktop
         env:
