@@ -142,7 +142,7 @@ npm run dev
 NEXT_PUBLIC_DEMO_MODE=true
 ```
 
-演示模式只在非生产环境生效，使用内置数据和模拟流，不会调用外部模型。
+演示模式只在本地或 Vercel Preview 生效，使用内置数据和模拟流，不会调用外部模型；Vercel Production 会强制关闭。
 
 ## 环境变量
 

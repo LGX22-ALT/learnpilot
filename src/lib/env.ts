@@ -20,7 +20,7 @@ export function getServerEnv() {
 }
 
 export function isDemoMode() {
-  return process.env.NEXT_PUBLIC_DEMO_MODE === "true" && process.env.NODE_ENV !== "production";
+  return process.env.NEXT_PUBLIC_DEMO_MODE === "true" && process.env.VERCEL_ENV !== "production";
 }
 
 export function hasSupabaseConfig() {
