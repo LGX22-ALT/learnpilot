@@ -1,15 +1,9 @@
 import Link from "next/link";
-import { BookOpen, History, LayoutDashboard, LogOut, Plus } from "lucide-react";
+import { LogOut, Plus } from "lucide-react";
 import type { AppUser } from "@/lib/auth";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
-
-const nav = [
-  { href: "/dashboard", label: "概览", icon: LayoutDashboard },
-  { href: "/plans/new", label: "新建计划", icon: Plus },
-  { href: "/dashboard#plans", label: "我的计划", icon: BookOpen },
-  { href: "/dashboard#recent", label: "最近更新", icon: History },
-];
+import { AppNav } from "@/components/app-nav";
 
 export function AppShell({ user, children }: { user: AppUser; children: React.ReactNode }) {
   const initial = user.name.slice(0, 1).toUpperCase();
@@ -17,14 +11,7 @@ export function AppShell({ user, children }: { user: AppUser; children: React.Re
     <div className="app-shell">
       <aside className="sidebar">
         <div className="sidebar-head"><Logo /></div>
-        <nav className="sidebar-nav" aria-label="主导航">
-          {nav.map((item) => (
-            <Link href={item.href} key={item.href} className="nav-item">
-              <item.icon size={18} aria-hidden="true" />
-              <span>{item.label}</span>
-            </Link>
-          ))}
-        </nav>
+        <AppNav />
         <div className="sidebar-foot">
           <div className="user-summary">
             <span className="avatar">{initial}</span>
@@ -47,6 +34,7 @@ export function AppShell({ user, children }: { user: AppUser; children: React.Re
         </header>
         <main className="content">{children}</main>
       </div>
+      <AppNav mobile />
     </div>
   );
 }

@@ -11,7 +11,7 @@
 **在线体验：** [Vercel Preview Demo](https://learnpilot-demo-liangguoxi.vercel.app)<br>
 **公开仓库：** [github.com/LGX22-ALT/learnpilot](https://github.com/LGX22-ALT/learnpilot)
 
-English overview: LearnPilot is a Chinese-first, full-stack AI study planner. It turns a learning goal and real-world time constraints into a typed weekly roadmap, then supports streamed refinement, cloud-synced progress, immutable revision history, and Markdown/JSON export.
+English overview: LearnPilot is a Chinese-first, full-stack AI study execution system. It turns a learning goal into a typed weekly roadmap, schedules the work on a calendar, records real focus time and notes, and uses review data to preview safe AI adjustments before creating an immutable revision.
 
 ![LearnPilot dashboard](./docs/screenshots/dashboard.png)
 
@@ -24,10 +24,17 @@ English overview: LearnPilot is a Chinese-first, full-stack AI study planner. It
 - 逐周任务、明确交付物、检查点、风险与资源搜索关键词
 - 自然语言调整计划，每次调整生成不可变历史版本
 - 任务打卡、完成度和每周进度图表
+- 今日工作台：今日、逾期和未来 7 天任务，支持快速改期
+- 应用内月历：任务拆分为多个学习时段，支持新增、改期、调整时长和 ICS 导出
+- 全局专注计时器：25 / 50 / 自定义分钟、暂停恢复、刷新恢复和手动补录
+- 任务笔记与周复盘，统计计划时间、真实投入、完成率和连续学习天数
+- AI 自适应调整草案：保护过去周次和已完成任务，确认后才创建新版本
 - Markdown / JSON 导出、响应式布局和深浅色模式
 - 访问码、按用户原子限额、RLS 数据隔离和服务端密钥保护
 
 ![Plan workspace](./docs/screenshots/plan-workspace.png)
+
+![Learning calendar](./docs/screenshots/calendar.png)
 
 ## 架构
 
@@ -36,6 +43,9 @@ flowchart LR
     U["Browser"] --> N["Next.js App Router"]
     N --> A["Supabase Auth"]
     N --> D["Supabase Postgres + RLS"]
+    N --> E["Execution Loop"]
+    E --> D
+    E --> K["Calendar + Focus + Notes + Review"]
     N --> G["Generation Guard"]
     G --> C["Access Cookie + Quota RPC"]
     C --> S["Vercel AI SDK"]
@@ -45,7 +55,7 @@ flowchart LR
     V --> D
 ```
 
-浏览器只持有 Supabase publishable key。模型 API Key、访问码和 Cookie 签名密钥始终留在 Next.js 服务端。数据库中的四张业务表全部启用 RLS：
+浏览器只持有 Supabase publishable key。模型 API Key、访问码和 Cookie 签名密钥始终留在 Next.js 服务端。数据库中的九张业务表全部启用 RLS：
 
 | 表 | 用途 |
 | --- | --- |
@@ -53,8 +63,13 @@ flowchart LR
 | `plan_revisions` | 保存初始生成与每次调整的完整快照 |
 | `task_progress` | 以稳定任务 ID 保存打卡状态 |
 | `generation_quotas` | 原子记录每天调用次数和最近调用时间 |
+| `schedule_blocks` | 保存可拆分、可改期的日期级学习时段 |
+| `study_sessions` | 保存计时器和手动补录的真实学习分钟 |
+| `task_notes` | 以稳定任务 ID 保存用户笔记 |
+| `weekly_reviews` | 保存每周精力、收获、阻碍和下周约束 |
+| `plan_adjustment_drafts` | 保存 24 小时有效的 AI 调整草案、排期与差异摘要 |
 
-计划内容只能通过数据库 RPC 创建或更新，从而确保每次变更都有对应版本。普通客户端只能读取或删除自己的计划，RLS 条件基于 `auth.uid()`。
+计划与初始排期通过 `create_learning_plan_with_schedule` 在同一事务内创建。AI 草案通过 `confirm_plan_adjustment` 原子写入新版本并替换未来未完成排期；旧 RPC 保留以兼容已部署环境。RLS 条件基于 `auth.uid()`，API 还会再次校验计划和任务归属。
 
 ## AI 调用逻辑
 
@@ -66,6 +81,8 @@ flowchart LR
 4. `streamText` 配合 `Output.object()` 增量输出 `StudyPlan`。
 5. 完整结果再次通过 Zod 校验，服务端分配任务 UUID，然后保存计划和版本。
 6. 浏览器通过 NDJSON 数据流接收 `status`、`partial`、`complete` 或 `error` 事件。
+
+周复盘使用同一条生成链路，但先保存为 24 小时有效草案。服务端拒绝对过去周次或已完成任务的改写；预览消耗一次 AI 额度，确认草案不重复扣费。
 
 ### 兼容降级
 
@@ -98,18 +115,23 @@ flowchart LR
 - **真实失败优先。** 流中断、供应商能力不足、访问码过期、配额耗尽都有明确状态，不伪装成功。
 - **不为“看起来丰富”制造错误信息。** 模型不联网时不输出具体资源链接，只给筛选标准和关键词。
 - **版本追加而非覆盖。** AI 微调生成新快照；恢复旧版本也会创建新版本，历史始终可追溯。
+- **计划内容与执行数据分离。** `StudyPlan` 保持稳定，排期、真实学习时间、笔记和复盘独立存储，版本切换不会丢失执行记录。
+- **草案先于变更。** 周复盘只生成可审查的差异，用户确认后数据库才原子创建新版本。
 
 ## 项目结构
 
 ```text
 src/
 ├─ app/                  # 页面、OAuth 回调和受保护 API Route Handlers
-├─ components/           # 工作台、生成向导、计划视图和通用控件
+├─ components/           # 今日工作台、日历、专注计时、生成向导和计划视图
 ├─ lib/
 │  ├─ ai.ts              # 流式生成、工具调用和兼容降级
 │  ├─ data.ts            # Supabase 数据访问与 RPC
 │  ├─ schemas.ts         # 输入、计划、任务和数据库类型
-│  ├─ schedule.ts        # 确定性周日程计算
+│  ├─ schedule.ts        # 周日程与 90 分钟时段拆分
+│  ├─ execution.ts       # 真实投入、逾期与连续学习统计
+│  ├─ ics.ts             # 认证后的全天日历导出
+│  ├─ plan-diff.ts       # AI 草案差异与安全约束
 │  └─ supabase/          # Browser / Server / Proxy 客户端
 └─ test/                 # Vitest 环境
 supabase/
@@ -142,7 +164,7 @@ npm run dev
 NEXT_PUBLIC_DEMO_MODE=true
 ```
 
-演示模式只在本地或 Vercel Preview 生效，使用内置数据和模拟流，不会调用外部模型；Vercel Production 会强制关闭。
+演示模式只在本地或 Vercel Preview 生效，使用内置计划、排期、专注、笔记和复盘数据以及模拟 AI 流，不会调用外部模型。演示写操作用于交互验收，刷新后会回到内置数据；Vercel Production 会强制关闭演示模式。
 
 ## 环境变量
 
@@ -209,7 +231,7 @@ npm run test:e2e
 PLAYWRIGHT_BASE_URL=https://your-deployment.vercel.app npx playwright test --project=desktop
 ```
 
-测试覆盖日期计算、Schema、签名 Cookie、能力错误识别、稳定任务 ID、Markdown 导出、访问码组件，以及桌面/移动端的生成、查看、打卡和微调流程。GitHub Actions 使用演示模式，不需要仓库 Secrets。
+测试覆盖周日程、90 分钟排期拆分、真实投入与连续学习统计、ICS 转义、计划差异保护、签名 Cookie、稳定任务 ID、计时器和笔记组件。Playwright 覆盖桌面与移动端的今日任务、改期、专注、笔记、日历、ICS、生成、微调、周复盘、AI 草案确认和 320–768px 横向溢出。GitHub Actions 使用演示模式，不需要仓库 Secrets。
 
 如需本地测试 migration 和 RLS，先启动 Docker Desktop，再执行：
 
@@ -249,13 +271,15 @@ npx supabase test db
 - 访问码验证使用定长时间比较，成功后签发 24 小时 HttpOnly、SameSite Cookie。
 - 生成接口同时要求有效 Supabase 会话、访问 Cookie 和数据库额度。
 - RLS 与 API 归属检查双重限制跨用户访问。
+- 已完成任务和过去周次在 AI 复盘草案中受到服务端不变量保护。
 - 不记录访问码、完整 Prompt 或模型密钥；学习计划本身会按功能需要存入用户私有表。
 - OAuth 回调只接受站内相对 `next` 路径，避免开放重定向。
 
 ## 当前边界
 
-- 首版只支持个人计划，不含团队协作或公开分享。
+- 当前版本只支持个人计划，不含团队协作或公开分享。
 - 不上传文件，不执行联网搜索，也不验证第三方课程质量。
+- 日历采用日期级排期和全天 ICS 事项，不接入 Google Calendar OAuth 或通知推送。
 - 不同兼容供应商对 JSON Schema 和 tool calling 的实现存在差异；可通过 `AI_MODE=text` 使用最低兼容路径。
 - Demo 的教育建议不能替代专业课程顾问或认证培训要求。
 

@@ -1,70 +1,81 @@
 import Link from "next/link";
-import { ArrowRight, BookOpenCheck, CalendarRange, Clock3, Plus, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, Clock3, Flame, Plus } from "lucide-react";
 import { PlanCard } from "@/components/plan-card";
+import { TodayWorkspace, type TodayTaskItem } from "@/components/today-workspace";
 import { requireUser } from "@/lib/auth";
 import { getPlanBundle, listPlans } from "@/lib/data";
+import { buildExecutionOverview } from "@/lib/execution";
 
-export const metadata = { title: "学习概览" };
+export const metadata = { title: "今日学习" };
+
+function dateKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function addDays(value: string, days: number) {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
 
 export default async function DashboardPage() {
   const user = await requireUser();
   const plans = await listPlans(user.id);
-  const bundles = await Promise.all(plans.map((plan) => getPlanBundle(plan.id, user.id)));
-  const progress = new Map(
-    bundles.filter(Boolean).map((bundle) => {
-      const tasks = bundle!.plan.content.weeks.flatMap((week) => week.tasks);
-      const complete = bundle!.progress.filter((item) => item.completed).length;
-      return [bundle!.plan.id, tasks.length ? (complete / tasks.length) * 100 : 0];
-    }),
-  );
-  const totalWeeks = plans.reduce((sum, plan) => sum + plan.input.durationWeeks, 0);
-  const totalHours = plans.reduce((sum, plan) => sum + plan.input.durationWeeks * plan.input.weeklyHours, 0);
-  const greeting = new Intl.DateTimeFormat("zh-CN", { weekday: "long" }).format(new Date());
+  const bundles = (await Promise.all(plans.map((plan) => getPlanBundle(plan.id, user.id)))).filter((item) => item !== null);
+  const today = dateKey();
+  const through = addDays(today, 7);
+  const allBlocks = bundles.flatMap((bundle) => bundle.scheduleBlocks);
+  const allSessions = bundles.flatMap((bundle) => bundle.sessions);
+  const allProgress = bundles.flatMap((bundle) => bundle.progress);
+  const totalTasks = plans.flatMap((plan) => plan.content.weeks.flatMap((week) => week.tasks)).length;
+  const overview = buildExecutionOverview({ today, blocks: allBlocks, sessions: allSessions, progress: allProgress, totalTasks });
+  const progressByPlan = new Map(bundles.map((bundle) => {
+    const tasks = bundle.plan.content.weeks.flatMap((week) => week.tasks);
+    const complete = new Set(bundle.progress.filter((item) => item.completed).map((item) => item.task_id));
+    return [bundle.plan.id, tasks.length ? complete.size / tasks.length * 100 : 0];
+  }));
+
+  const todayItems: TodayTaskItem[] = bundles.flatMap((bundle) => {
+    const tasks = new Map(bundle.plan.content.weeks.flatMap((week) => week.tasks.map((task) => [task.id, task] as const)));
+    const completed = new Set(bundle.progress.filter((item) => item.completed).map((item) => item.task_id));
+    const notes = new Map(bundle.notes.map((note) => [note.task_id, note.content]));
+    return bundle.scheduleBlocks
+      .filter((block) => block.scheduled_date <= through && (!completed.has(block.task_id) || block.scheduled_date === today))
+      .flatMap((block) => {
+        const task = tasks.get(block.task_id);
+        return task ? [{ blockId: block.id, planId: bundle.plan.id, taskId: task.id, planTitle: bundle.plan.content.title, taskTitle: task.title, deliverable: task.deliverable, scheduledDate: block.scheduled_date, plannedMinutes: block.planned_minutes, completed: completed.has(task.id), note: notes.get(task.id) ?? "" }] : [];
+      });
+  });
+
+  const greeting = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" }).format(new Date());
+  const completion = overview.totalTasks ? Math.round(overview.completedTasks / overview.totalTasks * 100) : 0;
 
   return (
-    <div className="dashboard-page">
+    <div className="dashboard-page execution-dashboard">
       <section className="page-heading">
-        <div><span className="eyebrow">{greeting}</span><h1>{user.name}，今天从哪一步继续？</h1></div>
+        <div><span className="eyebrow">{greeting}</span><h1>{user.name}，今天完成哪一步？</h1><p>先处理逾期，再推进今天的学习时段。</p></div>
         <Link href="/plans/new" className="button button-primary"><Plus size={17} />创建学习计划</Link>
       </section>
 
-      <section className="stat-strip" aria-label="学习统计">
-        <div className="stat-item"><span className="stat-icon green"><BookOpenCheck size={19} /></span><div><strong>{plans.length}</strong><small>进行中计划</small></div></div>
-        <div className="stat-item"><span className="stat-icon coral"><CalendarRange size={19} /></span><div><strong>{totalWeeks}</strong><small>规划学习周</small></div></div>
-        <div className="stat-item"><span className="stat-icon yellow"><Clock3 size={19} /></span><div><strong>{totalHours}</strong><small>目标投入小时</small></div></div>
-        <div className="stat-item"><span className="stat-icon ink"><Sparkles size={19} /></span><div><strong>{plans.reduce((sum, plan) => sum + plan.current_revision, 0)}</strong><small>计划迭代版本</small></div></div>
+      <section className="stat-strip" aria-label="本周真实学习统计">
+        <div className="stat-item"><span className="stat-icon green"><Clock3 size={19} /></span><div><strong>{overview.actualMinutesThisWeek}</strong><small>本周实际分钟</small></div></div>
+        <div className="stat-item"><span className="stat-icon coral"><CheckCircle2 size={19} /></span><div><strong>{completion}%</strong><small>计划任务完成率</small></div></div>
+        <div className="stat-item"><span className="stat-icon yellow"><AlertCircle size={19} /></span><div><strong>{overview.overdueBlocks}</strong><small>逾期学习时段</small></div></div>
+        <div className="stat-item"><span className="stat-icon ink"><Flame size={19} /></span><div><strong>{overview.streakDays}</strong><small>连续学习天数</small></div></div>
       </section>
 
-      <section id="plans" className="section-block">
-        <div className="section-heading"><div><h2>我的学习路线</h2><p>按最近更新时间排列</p></div>{plans.length > 0 && <Link href="/plans/new" className="text-link">新建 <ArrowRight size={15} /></Link>}</div>
-        {plans.length ? (
-          <div className="plan-grid">
-            {plans.map((plan) => <PlanCard key={plan.id} plan={plan} progress={progress.get(plan.id) ?? 0} />)}
-          </div>
-        ) : (
-          <div className="empty-state">
-            <span className="empty-icon"><Sparkles size={24} /></span>
-            <h3>还没有学习路线</h3>
-            <p>从一个明确目标开始。</p>
-            <Link href="/plans/new" className="button button-primary"><Plus size={16} />创建第一份计划</Link>
-          </div>
-        )}
-      </section>
+      <div className="execution-layout">
+        <main><TodayWorkspace initialItems={todayItems} today={today} /></main>
+        <aside className="week-pace">
+          <span className="eyebrow">WEEKLY PACE</span><h2>本周节奏</h2>
+          <div className="pace-value"><strong>{overview.actualMinutesThisWeek}</strong><span>/ {overview.plannedMinutesThisWeek || 0} 分钟</span></div>
+          <div className="pace-track"><i style={{ width: `${overview.plannedMinutesThisWeek ? Math.min(100, overview.actualMinutesThisWeek / overview.plannedMinutesThisWeek * 100) : 0}%` }} /></div>
+          <p>{overview.plannedMinutesThisWeek ? "实际投入来自专注计时和手动补录。" : "本周还没有排期，可从日历添加学习时段。"}</p>
+          <Link href="/calendar" className="button button-secondary">打开学习日历 <ArrowRight size={15} /></Link>
+        </aside>
+      </div>
 
-      {plans.length > 0 && (
-        <section id="recent" className="section-block recent-section">
-          <div className="section-heading"><div><h2>最近更新</h2><p>计划与版本动态</p></div></div>
-          <div className="activity-list">
-            {plans.slice(0, 5).map((plan) => (
-              <Link href={`/plans/${plan.id}`} className="activity-row" key={plan.id}>
-                <span className="activity-dot" />
-                <div><strong>{plan.content.title}</strong><small>版本 {plan.current_revision} · {new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(plan.updated_at))}</small></div>
-                <ArrowRight size={16} />
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
+      {plans.length > 0 && <section className="section-block dashboard-plans"><div className="section-heading"><div><h2>进行中的计划</h2><p>快速返回完整路线</p></div><Link href="/plans" className="text-link">查看全部 <ArrowRight size={15} /></Link></div><div className="plan-grid">{plans.slice(0, 3).map((plan) => <PlanCard key={plan.id} plan={plan} progress={progressByPlan.get(plan.id) ?? 0} />)}</div></section>}
     </div>
   );
 }

@@ -1,11 +1,28 @@
-import type { PlanInput, PlanRecord, StudyPlan, TaskProgress } from "@/lib/schemas";
+import type {
+  AdjustmentDraft,
+  PlanInput,
+  PlanRecord,
+  ScheduleBlock,
+  StudyPlan,
+  StudySession,
+  TaskNote,
+  TaskProgress,
+  WeeklyReview,
+} from "@/lib/schemas";
 import { calculateStudySchedule } from "@/lib/schedule";
+
+function relativeDate(days: number) {
+  const date = new Date();
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
 
 export const demoInput: PlanInput = {
   goal: "系统掌握 Next.js 全栈开发并完成一个可上线的作品",
   currentLevel: "会使用 React，了解基础 TypeScript",
   targetOutcome: "独立完成带认证、数据库与 AI 功能的全栈项目",
-  startDate: "2026-07-27",
+  startDate: relativeDate(-21),
   durationWeeks: 6,
   weeklyHours: 8,
   preferences: "项目驱动，先做再补理论，偏好中文材料",
@@ -81,3 +98,38 @@ export const demoProgress: TaskProgress[] = [
   { plan_id: "demo-plan", task_id: "demo-1-b", completed: true, completed_at: "2026-07-24T09:00:00.000Z" },
   { plan_id: "demo-plan", task_id: "demo-2-a", completed: true, completed_at: "2026-07-24T09:20:00.000Z" },
 ];
+
+const executionTimestamp = `${relativeDate(0)}T10:00:00.000Z`;
+
+export const demoScheduleBlocks: ScheduleBlock[] = [
+  { id: "demo-block-overdue", user_id: "demo-user", plan_id: "demo-plan", task_id: "demo-2-b", scheduled_date: relativeDate(-1), planned_minutes: 60, created_at: executionTimestamp, updated_at: executionTimestamp },
+  { id: "demo-block-today-1", user_id: "demo-user", plan_id: "demo-plan", task_id: "demo-4-a", scheduled_date: relativeDate(0), planned_minutes: 90, created_at: executionTimestamp, updated_at: executionTimestamp },
+  { id: "demo-block-today-2", user_id: "demo-user", plan_id: "demo-plan", task_id: "demo-4-b", scheduled_date: relativeDate(0), planned_minutes: 50, created_at: executionTimestamp, updated_at: executionTimestamp },
+  { id: "demo-block-next", user_id: "demo-user", plan_id: "demo-plan", task_id: "demo-5-a", scheduled_date: relativeDate(1), planned_minutes: 75, created_at: executionTimestamp, updated_at: executionTimestamp },
+];
+
+export const demoSessions: StudySession[] = [
+  { id: "demo-session-1", user_id: "demo-user", plan_id: "demo-plan", task_id: "demo-3-a", session_date: relativeDate(-2), duration_minutes: 45, started_at: `${relativeDate(-2)}T11:00:00.000Z`, ended_at: `${relativeDate(-2)}T11:45:00.000Z`, note: "完成流式响应原型", created_at: `${relativeDate(-2)}T11:45:00.000Z` },
+  { id: "demo-session-2", user_id: "demo-user", plan_id: "demo-plan", task_id: "demo-3-b", session_date: relativeDate(-1), duration_minutes: 50, started_at: `${relativeDate(-1)}T10:00:00.000Z`, ended_at: `${relativeDate(-1)}T10:50:00.000Z`, note: "整理结构化输出边界", created_at: `${relativeDate(-1)}T10:50:00.000Z` },
+  { id: "demo-session-3", user_id: "demo-user", plan_id: "demo-plan", task_id: "demo-4-a", session_date: relativeDate(0), duration_minutes: 25, started_at: `${relativeDate(0)}T08:00:00.000Z`, ended_at: `${relativeDate(0)}T08:25:00.000Z`, note: "", created_at: `${relativeDate(0)}T08:25:00.000Z` },
+];
+
+export const demoNotes: TaskNote[] = [
+  { user_id: "demo-user", plan_id: "demo-plan", task_id: "demo-4-a", content: "先画出创建、保存、打卡三条数据流，再补失败状态。", updated_at: executionTimestamp },
+];
+
+export const demoReviews: WeeklyReview[] = [
+  { id: "demo-review-3", user_id: "demo-user", plan_id: "demo-plan", week_number: 3, energy: 4, wins: "完成流式结构化输出，理解了兼容降级。", blockers: "工作日晚间时间比预期少。", next_constraint: "把单次任务控制在 90 分钟内。", created_at: executionTimestamp, updated_at: executionTimestamp },
+];
+
+export const demoAdjustedPlan: StudyPlan = {
+  ...demoPlan,
+  weeks: demoPlan.weeks.map((week) => week.week === 4 ? {
+    ...week,
+    tasks: week.tasks.map((task, index) => index === 0
+      ? { ...task, description: `${task.description} 优先完成可演示的最小闭环。`, hours: 4 }
+      : { ...task, hours: 4 }),
+  } : week),
+};
+
+export const demoDrafts: AdjustmentDraft[] = [];

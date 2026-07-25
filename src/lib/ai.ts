@@ -11,14 +11,14 @@ import { studyPlanSchema, type PlanInput, type StudyPlan } from "@/lib/schemas";
 export type PlanStreamEvent =
   | { type: "status"; message: string }
   | { type: "partial"; plan: unknown }
-  | { type: "complete"; plan: StudyPlan; planId: string; revision?: number }
+  | { type: "complete"; plan: StudyPlan; planId: string; revision?: number; draftId?: string; changeSummary?: unknown }
   | { type: "error"; message: string };
 
 interface StreamPlanOptions {
   input: PlanInput;
   current?: StudyPlan;
   instruction?: string;
-  onComplete: (plan: StudyPlan) => Promise<{ planId: string; revision?: number }>;
+  onComplete: (plan: StudyPlan) => Promise<{ planId: string; revision?: number; draftId?: string; changeSummary?: unknown }>;
 }
 
 const encoder = new TextEncoder();
@@ -141,7 +141,11 @@ export function streamPlan(options: StreamPlanOptions) {
   });
 }
 
-export function demoPlanStream(plan: StudyPlan, planId: string) {
+export function demoPlanStream(
+  plan: StudyPlan,
+  planId: string,
+  completion: { revision?: number; draftId?: string; changeSummary?: unknown } = {},
+) {
   return new ReadableStream<Uint8Array>({
     async start(controller) {
       controller.enqueue(encode({ type: "status", message: "正在分析目标与时间约束…" }));
@@ -150,7 +154,7 @@ export function demoPlanStream(plan: StudyPlan, planId: string) {
       await new Promise((resolve) => setTimeout(resolve, 180));
       controller.enqueue(encode({ type: "partial", plan: { ...plan, weeks: plan.weeks.slice(0, 3) } }));
       await new Promise((resolve) => setTimeout(resolve, 180));
-      controller.enqueue(encode({ type: "complete", plan, planId }));
+      controller.enqueue(encode({ type: "complete", plan, planId, ...completion }));
       controller.close();
     },
   });
