@@ -15,5 +15,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const bundle = await getPlanBundle(id, user.id);
   if (!bundle) notFound();
-  return <PlanWorkspace bundle={bundle} />;
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  return <PlanWorkspace bundle={bundle} today={today} />;
 }
